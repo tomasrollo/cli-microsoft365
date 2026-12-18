@@ -169,7 +169,7 @@ class LoginCommand extends Command {
       return true;
     }
 
-    if (authType === AuthType.Secret && (options.secret && options.secret !== auth.connection.secret)) {
+    if ((authType === AuthType.Secret || authType === AuthType.Browser) && (options.secret && options.secret !== auth.connection.secret)) {
       return true;
     }
 
@@ -248,6 +248,8 @@ class LoginCommand extends Command {
         break;
       case 'browser':
         auth.connection.authType = AuthType.Browser;
+        // when set, signs in the user using a confidential client
+        auth.connection.secret = args.options.secret;
         break;
       case 'secret':
         auth.connection.authType = AuthType.Secret;

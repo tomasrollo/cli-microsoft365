@@ -358,6 +358,32 @@ describe(commands.LOGIN, () => {
     assert.strictEqual(auth.connection.secret, 'unBrEakaBle@123', 'Incorrect secret set');
   });
 
+  it('logs in to Microsoft 365 using browser auth with a client secret', async () => {
+    await command.action(logger, {
+      options: commandOptionsSchema.parse({
+        appId: '00000000-0000-0000-0000-000000000000',
+        tenant: '00000000-0000-0000-0000-000000000000',
+        authType: 'browser',
+        secret: 'unBrEakaBle@123'
+      })
+    });
+    assert.strictEqual(auth.connection.authType, AuthType.Browser, 'Incorrect authType set');
+    assert.strictEqual(auth.connection.secret, 'unBrEakaBle@123', 'Incorrect secret set');
+  });
+
+  it('logs in to Microsoft 365 using browser auth without a client secret', async () => {
+    auth.connection.secret = 'unBrEakaBle@123';
+    await command.action(logger, {
+      options: commandOptionsSchema.parse({
+        appId: '00000000-0000-0000-0000-000000000000',
+        tenant: '00000000-0000-0000-0000-000000000000',
+        authType: 'browser'
+      })
+    });
+    assert.strictEqual(auth.connection.authType, AuthType.Browser, 'Incorrect authType set');
+    assert.strictEqual(auth.connection.secret, undefined, 'Secret set');
+  });
+
   it('logs in to Microsoft 365 using client secret authType "secret" with secret set in CLI config', async () => {
     sinonUtil.restore(config.get);
     sinon.stub(config, 'get').callsFake(setting => {
@@ -964,6 +990,34 @@ describe(commands.LOGIN, () => {
         tenant: '00000000-0000-0000-0000-000000000000',
         ensure: true,
         authType: 'secret',
+        secret: 'topSeCr3t@008'
+      })
+    });
+
+    assert(deactivateStub.called);
+  });
+
+  it(`starts the login flow again when using browser auth with a different secret`, async () => {
+    const future = new Date();
+    future.setSeconds(future.getSeconds() + 10);
+    Object.assign(auth.connection, {
+      active: true,
+      authType: AuthType.Browser,
+      secret: 'topSeCr3t@007',
+      appId: '00000000-0000-0000-0000-000000000000',
+      tenant: '00000000-0000-0000-0000-000000000000'
+    });
+    auth.connection.accessTokens[auth.defaultResource] = {
+      expiresOn: future.toISOString(),
+      accessToken: 'abc'
+    };
+
+    await command.action(logger, {
+      options: commandOptionsSchema.parse({
+        appId: '00000000-0000-0000-0000-000000000000',
+        tenant: '00000000-0000-0000-0000-000000000000',
+        ensure: true,
+        authType: 'browser',
         secret: 'topSeCr3t@008'
       })
     });

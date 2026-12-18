@@ -89,6 +89,7 @@ export class Connection {
     this.authType = AuthType.DeviceCode;
     this.userName = undefined;
     this.password = undefined;
+    this.secret = undefined;
     this.certificateType = CertificateType.Unknown;
     this.cloudType = CloudType.Public;
     this.certificate = undefined;
@@ -230,7 +231,7 @@ export class Auth {
       this.connection.authType !== AuthType.Secret &&
       this.connection.authType !== AuthType.Identity &&
       this.connection.authType !== AuthType.FederatedIdentity) {
-      this.clientApplication = await this.getPublicClient(logger, debug);
+      this.clientApplication = await this.getDelegatedClient(logger, debug);
       if (this.clientApplication) {
         const accounts = await this.clientApplication.getTokenCache().getAllAccounts();
         // if there is an account in the cache and it's active, we can try to get the token silently
@@ -379,6 +380,17 @@ export class Auth {
     return new PublicClientApplication(await this.getAuthClientConfiguration(logger, debug));
   }
 
+  // Returns the client used for flows that sign in a user. Browser sign-in
+  // uses a confidential client when a client secret is set, so that users
+  // can sign in with apps that don't allow public client flows.
+  private async getDelegatedClient(logger: Logger, debug: boolean): Promise<Msal.PublicClientApplication | Msal.ConfidentialClientApplication> {
+    if (this.connection.authType === AuthType.Browser && this.connection.secret) {
+      return this.getConfidentialClient(logger, debug, undefined, undefined, this.connection.secret);
+    }
+
+    return this.getPublicClient(logger, debug);
+  }
+
   private async getConfidentialClient(logger: Logger, debug: boolean, certificateThumbprint?: string, certificatePrivateKey?: string, clientSecret?: string): Promise<Msal.ConfidentialClientApplication> {
     const msal: typeof Msal = await import('@azure/msal-node');
     const { ConfidentialClientApplication } = msal;
@@ -412,7 +424,7 @@ export class Auth {
       await logger.logToStderr(`The service returned the code '${response.code}'`);
     }
 
-    return (this.clientApplication as Msal.PublicClientApplication).acquireTokenByCode({
+    return (this.clientApplication as Msal.PublicClientApplication | Msal.ConfidentialClientApplication).acquireTokenByCode({
       code: response.code,
       redirectUri: response.redirectUri,
       scopes: [`${resource}/.default`]

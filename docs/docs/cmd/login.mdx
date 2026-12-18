@@ -40,7 +40,7 @@ m365 login [options]
 : Certificate thumbprint. If not specified, and `authType` is set to `certificate`, it will be automatically calculated based on the specified certificate
 
 `-s, --secret [secret]`
-: Client Secret of the Microsoft Entra application to use for authentication. Required when `authType` is set to `secret`.
+: Client Secret of the Microsoft Entra application to use for authentication. Required when `authType` is set to `secret`. Optional when `authType` is set to `browser`, to sign in the user with a confidential client application.
 
 `--cloud [cloud]`
 : Cloud to connect to. Allowed values `Public`, `USGov`, `USGovHigh`, `USGovDoD` and `China`. Default `Public`
@@ -94,6 +94,8 @@ job:
 The corresponding federated credential on the Microsoft Entra app registration must have issuer `https://gitlab.com` (or your self-managed GitLab instance URL) and a subject matching the GitLab OIDC claim for the job, for example `project_path:<group>/<project>:ref_type:branch:ref:<branch>`.
 
 To log in to Microsoft 365 using a certificate or secret, you will typically [create a custom Microsoft Entra application](../user-guide/using-own-identity.mdx). To use this application with the CLI for Microsoft 365, you will set the `CLIMICROSOFT365_ENTRAAPPID` environment variable to the application's ID and the `CLIMICROSOFT365_TENANT` environment variable to the ID of the Microsoft Entra tenant, where you created the Microsoft Entra application. Also, please make sure to read about [the caveats when using the certificate login option](../user-guide/cli-certificate-caveats.mdx).
+
+When `authType` is set to `secret`, the CLI uses the identity of the Microsoft Entra application (app-only), which requires application permissions. If your Microsoft Entra application doesn't allow public client flows and you want to sign in as a user (delegated permissions), set `authType` to `browser` and specify the `secret` option. The CLI then signs in the user in the browser and redeems the authorization code using the client secret. For this to work, the application must have a redirect URI `http://localhost` registered for the **Web** platform.
 
 Managed identity in Azure Cloud Shell is the identity of the user. It is neither system- nor user-assigned and it can't be configured. To log in to Microsoft 365 using managed identity in Azure Cloud Shell, set `authType` to `identity` and don't specify the `userName` option.
 
@@ -225,6 +227,12 @@ Log in to Microsoft 365 using the interactive browser authentication with `clien
 
 ```sh
 m365 login --authType browser
+```
+
+Log in to Microsoft 365 as a user using the interactive browser authentication and a client secret, with an application that doesn't allow public client flows.
+
+```sh
+m365 login --authType browser --appId 31359c7f-bd7e-475c-86db-fdb8c937548c --tenant 31359c7f-bd7e-475c-86db-fdb8c937548a --secret topSeCr3t@007
 ```
 
 Log in to Microsoft 365 using a client secret with `CLIMICROSOFT365_ENTRAAPPID` and `CLIMICROSOFT365_TENANT` environment variables set.

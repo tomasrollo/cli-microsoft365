@@ -1984,6 +1984,68 @@ describe('Auth', () => {
     assert.strictEqual(auth.connection.tenant, 'organizations');
   });
 
+  it('uses browser auth with a client secret and redeems the code using a confidential client', async () => {
+    const confidentialApplication = new msal.ConfidentialClientApplication({
+      auth: { clientId: '123', clientSecret: 'sOmeToPsecRetValue' },
+      cache: { cachePlugin: mockTokenCachePlugin }
+    });
+    sinon.stub(confidentialApplication, 'getTokenCache').returns({ getAllAccounts: async () => [] } as any);
+    const acquireTokenByCodeStub = sinon.stub(confidentialApplication, 'acquireTokenByCode').resolves({
+      expiresOn: new Date(),
+      accessToken: 'acc'
+    } as any);
+    const getConfidentialClientStub = sinon.stub(auth as any, 'getConfidentialClient').resolves(confidentialApplication);
+    const getPublicClientStub = sinon.stub(auth as any, 'getPublicClient').returns(publicApplication);
+    auth.connection.authType = AuthType.Browser;
+    auth.connection.secret = 'sOmeToPsecRetValue';
+
+    await auth.ensureAccessToken(resource, logger, false);
+    assert(getConfidentialClientStub.calledWith(logger, false, undefined, undefined, 'sOmeToPsecRetValue'), 'Confidential client not created with the secret');
+    assert(getPublicClientStub.notCalled, 'Public client used');
+    const args = acquireTokenByCodeStub.args[0][0];
+    assert.strictEqual(args.code, httpServerResponse.code, 'Incorrect code');
+    assert.strictEqual(args.redirectUri, httpServerResponse.redirectUri, 'Incorrect redirectUri');
+    assert.deepStrictEqual(args.scopes, ['https://contoso.sharepoint.com/.default'], 'Incorrect scopes');
+  });
+
+  it('retrieves token silently using a confidential client for browser auth with a client secret', async () => {
+    const confidentialApplication = new msal.ConfidentialClientApplication({
+      auth: { clientId: '123', clientSecret: 'sOmeToPsecRetValue' },
+      cache: { cachePlugin: mockTokenCachePlugin }
+    });
+    sinon.stub(confidentialApplication, 'getTokenCache').returns(tokenCache as any);
+    const acquireTokenSilentStub = sinon.stub(confidentialApplication, 'acquireTokenSilent').resolves({
+      expiresOn: new Date(),
+      accessToken: 'acc'
+    } as any);
+    sinon.stub(auth as any, 'getConfidentialClient').resolves(confidentialApplication);
+    auth.connection.authType = AuthType.Browser;
+    auth.connection.secret = 'sOmeToPsecRetValue';
+
+    await auth.ensureAccessToken(resource, logger, false);
+    assert(acquireTokenSilentStub.called);
+    assert(initializeServerStub.notCalled, 'Browser opened');
+  });
+
+  it('returns confidential client for browser auth with a client secret', async () => {
+    auth.connection.authType = AuthType.Browser;
+    auth.connection.secret = 'sOmeToPsecRetValue';
+    const actualClientApp = await (auth as any).getDelegatedClient(logger, false);
+    assert(actualClientApp instanceof msal.ConfidentialClientApplication);
+  });
+
+  it('returns public client for browser auth without a client secret', async () => {
+    auth.connection.authType = AuthType.Browser;
+    const actualClientApp = await (auth as any).getDelegatedClient(logger, false);
+    assert(actualClientApp instanceof msal.PublicClientApplication);
+  });
+
+  it('clears the client secret when deactivating the connection', () => {
+    auth.connection.secret = 'sOmeToPsecRetValue';
+    auth.connection.deactivate();
+    assert.strictEqual(auth.connection.secret, undefined);
+  });
+
   it('returns public client for browser auth', async () => {
     auth.connection.authType = AuthType.Browser;
     const actualClientApp = await (auth as any).getPublicClient(logger, false);
